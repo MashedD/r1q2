@@ -200,11 +200,11 @@ qboolean S_PulseInit(int speed, int bits, int channels)
 	if (!pulse_stream)
 		goto fail;
 	attr.maxlength = (uint32_t)-1;
-	attr.tlength = pa_usec_to_bytes(50000, &spec);
+	attr.tlength = pa_usec_to_bytes(150000, &spec);
 	attr.prebuf = pa_usec_to_bytes(20000, &spec);
 	attr.minreq = (uint32_t)-1;
 	attr.fragsize = (uint32_t)-1;
-	if (pa_stream_connect_playback(pulse_stream, NULL, &attr, PA_STREAM_ADJUST_LATENCY,
+	if (pa_stream_connect_playback(pulse_stream, NULL, &attr, PA_STREAM_NOFLAGS,
 		NULL, NULL) < 0 || !Pulse_WaitReady())
 		goto fail;
 
