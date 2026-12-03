@@ -70,7 +70,6 @@ To build the client with OSS and OpenAL only, run `PULSE=0 ./build-lin64.sh`.
 
 ## TODO
 
-- bump version number
 - fix compilation warnings
 - win32/64 builds should use differently named renderer dll-s
 
