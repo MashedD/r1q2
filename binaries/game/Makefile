@@ -1,6 +1,7 @@
 ifeq ($(CROSS),mingw32)
 	ARCH=x86
 	TARGET_EXT=.dll
+	LDFLAGS=-static-libgcc
 else ifeq ($(CROSS),mingw64)
 	ARCH=x86_64
 	TARGET_EXT=.dll

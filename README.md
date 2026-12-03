@@ -49,6 +49,15 @@ cd r1q2
 ./build-win64.sh
 ```
 
+## Releases
+
+GitHub Actions builds packages for Linux x86_64, win32 and win64 on every push to
+`master` and every pull request. Pushing a tag such as `v1.0.0` from `master`
+publishes them as a release. `.ci/package.sh` makes the same packages locally.
+
+The Linux package needs glibc 2.35, SDL 1.2 (or sdl12-compat), OpenAL, libpulse,
+libpng16 and `libjpeg.so.8`.
+
 ## Linux audio
 
 On Bazzite, install `pulseaudio-libs-devel` in the build container.

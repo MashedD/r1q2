@@ -1,0 +1,112 @@
+name: build
+
+# Every push to master and every pull request builds the packages and keeps them
+# as workflow artifacts. Pushing a vMAJOR.MINOR.PATCH tag also publishes them as
+# a release. A tag with a suffix, such as v1.0.0-rc.1, makes a pre-release.
+
+on:
+  push:
+    branches: [master]
+    tags: ['v[0-9]*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its older, unfinished run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VER: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck .ci/*.sh ./*.sh
+
+  linux:
+    # The oldest supported Ubuntu, so that the binaries need only glibc 2.35.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        timeout-minutes: 20
+        run: |
+          .ci/apt-install.sh gcc make pkg-config libsdl1.2-dev libopenal-dev \
+            libpulse-dev libpng-dev libjpeg-dev zlib1g-dev libgl-dev
+      - run: .ci/package.sh lin64 dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lin64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    runs-on: ubuntu-24.04
+    # Fedora packages static MinGW builds of libpng and libjpeg-turbo; Ubuntu doesn't.
+    container: fedora:43
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win32
+            mingw: mingw32
+          - target: win64
+            mingw: mingw64
+    steps:
+      - name: Install dependencies
+        run: |
+          dnf -y install git make zip findutils ${{ matrix.mingw }}-gcc \
+            ${{ matrix.mingw }}-zlib-static ${{ matrix.mingw }}-libpng-static \
+            ${{ matrix.mingw }}-libjpeg-turbo-static ${{ matrix.mingw }}-openal-soft
+      - uses: actions/checkout@v7
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: .ci/package.sh ${{ matrix.target }} dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [lint, linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check that the tag is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+          *-*) prerelease=--prerelease ;;
+          *) prerelease= ;;
+          esac
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "$GITHUB_REF_NAME" --generate-notes $prerelease
